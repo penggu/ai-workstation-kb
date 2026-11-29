@@ -141,6 +141,54 @@ echo 'LOCAL_LLM_SSH_HOST=<your-ssh-alias>' > ~/.config/ai-workstation/private.en
 - Tested on Linux with a stand-in `ssh`, server and `claude`: both modes, the tunnel closing after the session, the exit code passing through, the key absent from every command line.
 - Confirmed on a real Mac (2026-11-02): the remote mode works, with the SSH host pointing at the machine's Tailscale name, so it no longer depends on the LAN address or a `.local` name (see `../base/tailscale-wsl.md`). What was checked: the session starts and answers. Not measured: the macOS bash version used, and long sessions.
 
+### Strata's OpenAI-compatible API, and using it from another machine (observed 2026-11-29)
+
+Besides the Anthropic Messages API that Claude Code uses, the same Strata server answers OpenAI-style requests on the same port. Nothing needs to be switched on.
+
+**Tested on the GPU machine** (Strata 0.1.56, `Q2_0`, started with an API key, one short request each):
+
+| Endpoint | Result |
+|---|---|
+| `GET /v1/models` | 200; one model, `qwen3.8-flash-next-q2_0`, context 131072, input text and image, output text |
+| `POST /v1/chat/completions` | 200; answered `pong` to "Reply with exactly: pong" |
+| the same with `"stream": true` | streamed chunks arrived |
+| the same with one `tools` entry | returned a `tool_calls` item with the right function name and arguments |
+| `POST /v1/responses` | 200; completed |
+
+Responses carry the model's thinking in a `reasoning_content` field next to `content`. A client that shows it will show the thinking. Not tested: several clients at once, a very long prompt, image input.
+
+**From another machine, for example a Mac Mini** (the server listens only on the GPU machine's `127.0.0.1`, so use an SSH tunnel, as for `claude-local.sh`). The Mac needs key login to the GPU machine's sshd. If that sshd allows keys only, add the Mac's **public** key to `~/.ssh/authorized_keys` on the GPU machine by hand; `ssh-copy-id` cannot work without a password login.
+
+```bash
+# ~/.ssh/config on the Mac. The real name, user and port are yours; keep them out of any repository.
+Host gpu
+    HostName <tailscale-name-or-address-of-the-gpu-machine>
+    User <user>
+    Port <sshd-port>
+
+# open the tunnel (background, bound to the Mac's loopback)
+ssh -f -N -L 18090:127.0.0.1:8090 gpu
+export OPENAI_BASE_URL=http://127.0.0.1:18090/v1
+# the key goes from the GPU machine into an environment variable; never into a file in a repository or a command line you share
+export OPENAI_API_KEY=$(ssh gpu 'cat ~/.local/state/ai-workstation/strata/api-key')
+echo ${#OPENAI_API_KEY}     # a length, not the key; it should not be 0
+
+curl -s -H "Authorization: Bearer $OPENAI_API_KEY" $OPENAI_BASE_URL/models
+# model name for requests: qwen3.8-flash-next-q2_0
+
+# when done
+pkill -f 'ssh -f -N -L 18090'
+pgrep -fl 'ssh .*18090'     # no output = the tunnel is closed
+```
+
+- **Quote the remote path.** Without the single quotes the Mac's own shell expands `~` or `$HOME` to its own home folder before `ssh` runs, and the remote `cat` fails with "No such file or directory" for a path under the Mac's home (this happened when this recipe was first tried).
+- Confirmed on 2026-11-29 by the owner from a Mac Mini: the SSH login, the tunnel and a request through it worked. What was sent from the Mac was not logged.
+- Strata has one slot, so a Mac request and a `claude-local.sh` session at the same time queue behind each other.
+- Strata's `--access` setting has other modes that open the port to the network. They were not tried and are not recommended: anyone on the network could then use the GPU, protected by the key alone.
+- Other clients such as Codex or OpenCode: `strata connect <name>` prints the settings each one needs. Not tried here.
+
+**One start-up failure to know about (2026-11-29):** the first `strata launch --preset ... --restart` after a quiet period ended with `runtime operation wait expired` after about 45 s of "Loading the model", and the server was stopped. The server log says that while it loads the experts into RAM (about 38 GB) the PC can be slow or unresponsive for one to three minutes. The reading that fits: the control process did not answer the launch command in time, and the launch gave up. It is an inference from the logs, not something measured. The second start with the same command worked, in about 115 s. If it happens, run the same command again and look at `~/.local/state/strata/launch/<preset>.engine.log` first.
+
 ### Defaults and why
 
 | Setting | Value | Reason |
