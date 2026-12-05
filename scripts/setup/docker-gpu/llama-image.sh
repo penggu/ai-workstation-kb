@@ -26,7 +26,7 @@ l1_desc() { echo "pull $IMAGE and record digest + version"; }
 l2_desc() { echo "container sees the GPU (llama.cpp device list)"; }
 l3_desc() { echo "real CUDA kernel runs (llama-bench on the smallest GGUF)"; }
 
-d() { sudo docker "$@"; }   # this user is not in the docker group, by design
+d() { sudo docker "$@"; }   # written when this user was not in the docker group; since 2026-12-05 it is (see qwen4.sh), sudo still works
 
 _bin() { # find a llama.cpp binary inside the image; print its path
   d run --rm --entrypoint sh "$IMAGE" -c \

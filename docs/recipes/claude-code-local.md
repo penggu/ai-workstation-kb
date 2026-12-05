@@ -323,6 +323,21 @@ rm -f /tmp/aiw-timeout.sudoers
 
 Adding the user to the `docker` group, or a `NOPASSWD` rule for `docker`, would also remove the prompt but is equivalent to giving that user root (a container can mount `/`), so it was not done. A restricted root-owned wrapper that can only start and stop this one container is the safer permanent option; not built.
 
+## Qwen4-35B-A3B on a newer llama.cpp (observed 2026-12-05)
+
+> **Last verified:** 2026-12-05, one machine (RTX 5070 Ti 16 GB, WSL2) · **Status:** serves and answers a real Claude Code task; quality and long sessions not measured · **Scripts:** `qwen4.sh`, `claude-qwen4.sh`, `test-qwen4.sh`
+
+Qwen4-35B-A3B (`unsloth/Qwen4-35B-A3B-GGUF`, quant `UD-Q4_K_XL`, two files, 33.8 GiB, Apache-2.0) runs next to the older setup; nothing above was changed.
+
+- **Needs a newer image.** The image pinned for the 27B model (build 12033) stops with `unknown pre-tokenizer type: 'qwen4'` and does not know `--moe-cache-cpu-share`. `ghcr.io/ggml-org/llama.cpp:server-cuda`, build 13004 (pinned by digest in `qwen4.sh`), loads it and accepts every flag.
+- **Flags** (from the model's author, kept as given): 131072 context, one slot, all layers on the GPU with the experts on the CPU (`--cpu-moe`, 5632 MiB expert cache), q8_0 KV cache, MTP speculative decoding (`--spec-type draft-mtp`), reasoning budget 8192, temperature 1.0, top-p 0.95, top-k 20.
+- **Run it:** `./qwen4.sh download` (resumable, each file checked against its SHA-256), `./qwen4.sh start` (127.0.0.1:8085, API key required, 15 s when the files are in the page cache), `./claude-qwen4.sh` for a Claude Code session, `./qwen4.sh stop`, `./qwen4.sh undo` (deletes the key and markers, keeps the model files). From another machine, `claude-qwen4.sh` takes the same `LOCAL_LLM_SSH_HOST` as `claude-local.sh`.
+- **Container hardening** is the same as the controller's: your user, all capabilities dropped, no-new-privileges, read-only root, models read-only, published on 127.0.0.1 only. It calls docker directly because this user is in the `docker` group (see the note in [the controller page](../base/passwordless-llm-controller.md)).
+
+Measured once, one sample each, so treat as indicative: about 30 tok/s generation, about 3.6 tok/s on a cold long prompt, GPU memory peak about 14.3 GiB, page cache about 40 GB, no Windows freeze seen. A Claude Code task (write `slugify.py` and a test file, run the tests, fix failures) finished in 312 s and the 8 tests it wrote passed when run again by hand. A one-word reply through `claude-qwen4.sh -p` took 98 s, mostly Claude Code's own start-up and the first prompt. Claude Code prints `unrecognized_model` for the name `qwen4-35b-a3b`; it is harmless.
+
+Not checked: coding quality across several tasks, sessions near the full context, whether the reasoning budget helps or hurts in Claude Code, behaviour of build 13004 over days, and `local-llm.sh` integration (it still starts the old model only).
+
 ## What was verified, and what was not
 
 Verified (from the logs of 2026-11-02):
