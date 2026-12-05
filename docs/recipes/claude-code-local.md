@@ -336,6 +336,30 @@ Qwen4-35B-A3B (`unsloth/Qwen4-35B-A3B-GGUF`, quant `UD-Q4_K_XL`, two files, 33.8
 
 Measured once, one sample each, so treat as indicative: about 30 tok/s generation, about 3.6 tok/s on a cold long prompt, GPU memory peak about 14.3 GiB, page cache about 40 GB, no Windows freeze seen. A Claude Code task (write `slugify.py` and a test file, run the tests, fix failures) finished in 312 s and the 8 tests it wrote passed when run again by hand. A one-word reply through `claude-qwen4.sh -p` took 98 s, mostly Claude Code's own start-up and the first prompt. Claude Code prints `unrecognized_model` for the name `qwen4-35b-a3b`; it is harmless.
 
+Three further real tasks through `claude-qwen4.sh -p` (2026-12-05, one run each, results re-checked by hand):
+
+| Task | Result | Time |
+|---|---|---|
+| Fix a bug in a 9-line interval-merging function, test file fixed | root cause found (two faults: `<` should be `<=`, merged end must be `max`); tests pass | 150 s |
+| Write a word-frequency CLI plus tests, run and fix | 8 tests pass; CLI output correct (ties alphabetical, `-n`, apostrophes) | 562 s |
+| Read-only review of `qwen4.sh`: three likely ways `start` fails | one real defect found (a start timeout left the container running, so the next `start` said "already running"); two of the three claims were wrong (a temp file it said was never cleaned is removed by `lib.sh`; an empty key file is already rejected) | 396 s |
+
+- **Open-ended questions are slow.** On the review task the model reasoned for about 6000 tokens (24 tok/s) before answering, and `-p` prints nothing meanwhile, so it looks hung. The first attempt with a 900 s limit ended with no output at all.
+- **One slot.** A cancelled request can keep the only slot busy for a while; a new request, even a plain `curl`, waits behind it. Check `/health` and the log before assuming the server is stuck.
+- The defect found by the review task is fixed in `qwen4.sh`: when `start` times out the container is stopped, and `start` on a running container now says whether `/health` answers.
+
+**Against Strata (Qwen3.8-Flash-Next Q2_0, same day, same machine, same three prompts, one run each, `claude-local.sh --backend strata -p`):**
+
+| Task | Qwen4 on llama.cpp | Strata |
+|---|---|---|
+| Fix the interval bug | correct, 150 s | correct, 60 s |
+| Word-frequency CLI plus tests | correct, 562 s | correct, 101 s |
+| Review of `qwen4.sh` | 1 real defect, 2 wrong claims, 396 s | 2 sensible points, 1 debatable, 99 s* |
+
+*Not like for like: the review file had already been changed by the fix above when Strata read it, so Strata judged the new code and Qwen4 the old.
+
+On these small tasks both models produced correct code and Strata was 4 to 5 times faster, with replies that streamed instead of a long silent wait. Qwen4's only edge here is a larger quantisation (Q4 against Q2); three small tasks cannot show whether it pays off on harder work. Start-up differs too: Strata took about 2 minutes and is the one that stalled Windows in earlier tests; Qwen4 started in 15 to 30 s with warm files and caused no stall.
+
 Not checked: coding quality across several tasks, sessions near the full context, whether the reasoning budget helps or hurts in Claude Code, behaviour of build 13004 over days, and `local-llm.sh` integration (it still starts the old model only).
 
 ## What was verified, and what was not

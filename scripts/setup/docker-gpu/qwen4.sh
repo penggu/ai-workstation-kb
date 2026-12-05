@@ -39,6 +39,7 @@ FILES=(
 [[ $PORT =~ ^[0-9]{4,5}$ ]] || { echo "QWEN4_PORT must be a number" >&2; exit 2; }
 
 d() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo docker "$@"; fi; }
+health_ok() { curl -s --connect-timeout 2 --max-time 3 "http://127.0.0.1:$PORT/health" | grep -q '"ok"'; }
 running() { [[ -n $(d ps -q -f "name=^${NAME}\$") ]]; }
 model_ok() { # every file has the right size
   local n s h
@@ -65,7 +66,10 @@ do_download() {
 
 do_start() {
   model_ok || die "model files missing or incomplete in $MODEL_DIR (run: $0 download)"
-  if running; then ok "already running"; return 0; fi
+  if running; then
+    if health_ok; then ok "already running and answering"; else warn "already running but /health does not answer (still loading, or stuck): wait, or run: $0 stop"; return 1; fi
+    return 0
+  fi
   for f in "${FILES[@]}"; do read -r _ _ h <<<"$f"; [[ -f $STATE_DIR/verified-$h ]] || die "model files were not verified (run: $0 download)"; done
   if ((DRY_RUN)); then info "[dry-run] would start $NAME on 127.0.0.1:$PORT with image $IMAGE"; return 0; fi
   d image inspect "$IMAGE" >/dev/null 2>&1 || { info "pulling the pinned image"; d pull "$IMAGE"; }
@@ -86,12 +90,13 @@ do_start() {
     --log-file "/logs/server-$(date +%Y%m%d-%H%M%S).log" --log-timestamps --no-webui --host 0.0.0.0 --port 8080 >/dev/null
   rm -f "$envf"
   local i
-  for i in $(seq 1 90); do
-    curl -s --connect-timeout 2 --max-time 3 "http://127.0.0.1:$PORT/health" | grep -q '"ok"' && { ok "ready after about $((i * 3)) s: http://127.0.0.1:$PORT (model $ALIAS, key in $KEY_FILE)"; return 0; }
+  for i in $(seq 1 "${QWEN4_WAIT_STEPS:-90}"); do
+    if health_ok; then ok "ready after about $((i * 3)) s: http://127.0.0.1:$PORT (model $ALIAS, key in $KEY_FILE)"; return 0; fi
     running || die "the container exited; see the newest file in $SERVER_LOGS"
     sleep 3
   done
-  die "not ready after 270 s; see the newest file in $SERVER_LOGS"
+  d stop -t 30 "$NAME" >/dev/null 2>&1 || true   # a half-loaded server would make the next start report success
+  die "not ready after $((${QWEN4_WAIT_STEPS:-90} * 3)) s (container stopped); a cold start can take longer, so run start again; see the newest file in $SERVER_LOGS"
 }
 
 do_stop() { if running; then d stop -t 30 "$NAME" >/dev/null; ok "stopped"; else info "not running"; fi; }
