@@ -8,6 +8,8 @@
 
 It is optional. `local-llm.sh` checks whether `/usr/local/sbin/aiw-llm-ctl` exists. If it does, all privileged work goes through it; if not, it falls back to `sudo docker`. So the same command behaves differently on a machine with and without it.
 
+> **Update 2026-12-05:** on the author's machine the user has since been added to the `docker` group, so the controller is no longer needed there; `qwen4.sh` calls docker directly. The security trade-off described below is unchanged: with group membership, any program running as that user is root-equivalent. The controller remains the option for a machine where that is not acceptable.
+
 ## Why not the `docker` group, or a sudoers rule for `docker run`
 
 Both make any program that runs as you root-equivalent, because `docker run` accepts any mount and any flag (`-v /:/host`). The `docker` group is common and documented practice, so this is not a claim that it is wrong. The concern here is specific: a coding agent running on a small local model, in your account, which can run shell commands. With docker access, a mistake or a prompt injection in that session can read or write the whole machine as root. With the controller, the worst that session can do through it is start or stop this one container with a restricted set of options.

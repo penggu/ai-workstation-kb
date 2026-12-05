@@ -39,6 +39,7 @@ else
   echo "      skipped on $(uname -s). CI (ubuntu-latest) runs them. test-claude-local.sh still runs."
 fi
 run bash scripts/setup/docker-gpu/test-claude-local.sh
+run bash scripts/setup/docker-gpu/test-qwen4.sh
 
 step "python tests (scripts/mcp)"
 run python3 -I -m unittest discover -s scripts/mcp -p 'test_*.py'
