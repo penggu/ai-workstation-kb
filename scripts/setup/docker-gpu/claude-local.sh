@@ -237,7 +237,13 @@ if [[ $BACKEND == strata ]]; then
     S_BASE_PORT=$STUNNEL_PORT
   fi
   S_INFO=$(strata_probe "$STRATA_TOKEN" "$S_BASE_PORT" 2>/dev/null) || S_INFO=""
-  [[ -n $S_INFO ]] || { echo "Strata does not answer on http://127.0.0.1:$S_BASE_PORT, refuses the token (if it was started with an API key, set STRATA_TOKEN_FILE to the file holding it), or its answer has no model name and context. Start it first (example in the header of this script). For llama.cpp use --backend llama." >&2; exit 1; }
+  if [[ -z $S_INFO ]]; then
+    # /health needs no key: if it answers, the server is up and the fault is the token (or the shape of its answer)
+    if curl -s --noproxy '*' --connect-timeout 2 --max-time 5 "http://127.0.0.1:$S_BASE_PORT/health" 2>/dev/null | grep -q '"strata"'; then
+      echo "Strata is running on http://127.0.0.1:$S_BASE_PORT but refuses the token, or its answer has no model name and context. If it was started with an API key, set STRATA_TOKEN_FILE to the file holding it (default location: ~/.local/state/ai-workstation/strata/api-key)." >&2; exit 1
+    fi
+    echo "Strata does not answer on http://127.0.0.1:$S_BASE_PORT. Start it first (example in the header of this script). For llama.cpp use --backend llama." >&2; exit 1
+  fi
 fi
 
 TOKEN=""
