@@ -360,6 +360,19 @@ Three further real tasks through `claude-qwen4.sh -p` (2026-12-05, one run each,
 
 On these small tasks both models produced correct code and Strata was 4 to 5 times faster, with replies that streamed instead of a long silent wait. Qwen4's only edge here is a larger quantisation (Q4 against Q2); three small tasks cannot show whether it pays off on harder work. Start-up differs too: Strata took about 2 minutes and is the one that stalled Windows in earlier tests; Qwen4 started in 15 to 30 s with warm files and caused no stall.
 
+**A harder, multi-file task, same day, one run each.** A 4-file Python package (`todo/`: model, JSON store, CLI, one test file, README). The prompt asked for recurring tasks (`--repeat daily|weekly`, saved in the JSON, old files still load, bad values rejected), `list --overdue`, updated tests and README, and "make the CLI behave sensibly for tasks without a due date and for ids that do not exist". Two latent faults were planted (sorting crashes when a task has no due date; completing an unknown id raises an uncaught `KeyError`) and not named in the prompt. A hidden test of 8 checks scored the result (3 of 8 passed before the work).
+
+| | Strata (Qwen3.8-Flash-Next Q2_0) | Qwen4 on llama.cpp (Q4) |
+|---|---|---|
+| Hidden checks | 8 of 8 | 8 of 8 |
+| Time | 683 s | 928 s |
+| Found both planted faults | yes | yes |
+| Size of the change (lines in `cli.py`, `models.py`, `store.py`) | 77, 49, 65 | 44, 33, 65 |
+| Tests it wrote | 210 lines | 210 lines (a different file) |
+| Left a stray file in the project | `demo.sh` | `smoke.sh`, `tasks.json` |
+
+Both models did the job and found the two faults unprompted. Here Qwen4 was only 1.4 times slower (the small tasks above showed 4 to 5 times), and its change was smaller. Strata's output streamed, Qwen4's did not. Both tried to delete their scratch files, were blocked by the permission gate, and said so. One run each on one task: the gap in time is believable, a difference in quality is not shown.
+
 Not checked: coding quality across several tasks, sessions near the full context, whether the reasoning budget helps or hurts in Claude Code, behaviour of build 13004 over days, and `local-llm.sh` integration (it still starts the old model only).
 
 ## What was verified, and what was not
