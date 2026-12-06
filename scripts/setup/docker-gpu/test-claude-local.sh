@@ -108,6 +108,7 @@ printf 'wrong\n' >"$T/wrongtok"
 EXTRA_ENV=(STRATA_TOKEN_FILE="$T/wrongtok")
 run strata --backend strata --dry-run
 expect "wrong token: fails with the Strata message" bash -c 'echo "$0" | grep -q "refuses the token"' "$OUT"
+expect "wrong token: says the server is running (not that it does not answer)" bash -c 'echo "$0" | grep -q "Strata is running"' "$OUT"
 expect "wrong token: tunnel closed again" not_listening "$STP"
 EXTRA_ENV=(X=1)
 
