@@ -373,6 +373,25 @@ On these small tasks both models produced correct code and Strata was 4 to 5 tim
 
 Both models did the job and found the two faults unprompted. Here Qwen4 was only 1.4 times slower (the small tasks above showed 4 to 5 times), and its change was smaller. Strata's output streamed, Qwen4's did not. Both tried to delete their scratch files, were blocked by the permission gate, and said so. One run each on one task: the gap in time is believable, a difference in quality is not shown.
 
+**The same Qwen4 file on Strata instead of llama.cpp (2026-12-08, Strata 0.2.28, engine 0.1.73, one run each).** The like-for-like comparison: same model, same `UD-Q4_K_XL` files, same prompts, same machine; only the engine differs. Strata was started on the files already on disk:
+
+```bash
+strata launch --family qwen4-35b-a3b --model ud-q4_k_xl --model-path ~/models/gguf/qwen4-35b-a3b/UD-Q4_K_XL \
+  --context 131072 --tune skip --save-preset qwen4-udq4kxl-128k --no-tui
+STRATA_PORT=8080 ./claude-local.sh --backend strata
+```
+
+The first launch downloaded one more component, the Qwen4 engine (`strata-q4-lite`), and the model loaded in about a minute. It listened on 8080 and was started without an API key (reachable from this machine only), pictures were not available, and `claude-local.sh` needed `STRATA_PORT=8080` because the preset uses 8080, not 8090.
+
+| Task | Qwen4 on llama.cpp (build 13004) | Qwen4 on Strata |
+|---|---|---|
+| Fix the interval bug | correct, 150 s | correct, 25 s |
+| Word-frequency CLI plus tests | correct, 562 s | correct, 146 s |
+| Review of `qwen4.sh` | 396 s | 55 s |
+| Multi-file `todo` task (hidden 8 checks) | 8 of 8, 928 s | 8 of 8, 305 s |
+
+Same correctness on every task, 3 to 6 times faster on Strata. This is the cleanest evidence on this machine that the engine, not the model, explains the speed gap seen earlier between Strata and llama.cpp. The review task is not like for like: the file had been changed since the llama.cpp run, and the quality of its answers was not scored. One of its three claims (that `set -e` would not stop `start` when `docker run` fails) looks wrong. One run each; llama.cpp was run with the flags from the model's author and without further tuning (larger `-b`/`-ub`, other `--n-cpu-moe` values), which published tests found closes part of the gap.
+
 Not checked: coding quality across several tasks, sessions near the full context, whether the reasoning budget helps or hurts in Claude Code, behaviour of build 13004 over days, and `local-llm.sh` integration (it still starts the old model only).
 
 ## What was verified, and what was not
