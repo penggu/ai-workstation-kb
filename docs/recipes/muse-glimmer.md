@@ -36,6 +36,17 @@ For Claude Code: `LOCAL_LLM_PORT=8087 LOCAL_LLM_KEY_FILE=~/.local/state/ai-works
 - **`LOCAL_LLM_MAX_OUTPUT`.** `claude-local.sh` reserves 16000 output tokens on the llama path. With a 32K or 48K window that leaves too little, and Claude Code ends the run with "Autocompact is thrashing" (exit 1) even though the files were right and the server was never near its limit. Setting it to 4096 fixed it.
 - **Reasoning effort.** By default the model thinks for thousands of tokens (a 400-token cap was used up before any answer appeared). `GLIMMER_EFFORT=low` sets `reasoning_effort` for every request through the chat template; the same question went from 758 to 175 tokens.
 
+## Image input (checked 2026-12-20)
+
+`GLIMMER_VISION=cpu|gpu` (set on `download` and on `start`) also fetches and loads the vision projector (3.6 GiB, SHA-256 checked) and starts the server with `--mmproj ... --image-max-tokens 4096`. Test image: a 480x320 PNG with a red square (top left), a blue circle (top right) and a green bar with the white digits "73" (bottom).
+
+| Mode | VRAM in total (incl. Windows) | First request with the image | Generation |
+|---|---|---|---|
+| `cpu` (F16 projector, `--no-mmproj-offload`), 16K context | 14.3 GB | 43 s, of which about 38 s is encoding the image on the CPU | 51.7 tok/s |
+| `gpu` (BF16 projector), 8K context | 15.9 GB (card has 16.3 GB) | 20 s; the same image again 4 s | 36 to 38 tok/s |
+
+Both modes described the picture correctly (all three shapes, colours, positions and the digits 7 and 3), also through Claude Code's Read tool (47 s). **`cpu` is the better default here:** the GPU projector squeezes VRAM to within 0.4 GB of the limit, and generation was slower (my guess is that Windows starts using shared memory when VRAM is full; not verified). `gpu` makes sense only if you send many images. With the file in `gpu` mode llama.cpp could not shrink anything to fit ("n_gpu_layers already set by user"), so it simply fit by a small margin.
+
 ## Measured (one run each)
 
 | | IQ3_S |
@@ -57,4 +68,4 @@ For comparison, the same word-frequency task took 562 s on Qwen4 with llama.cpp 
 
 ## Not checked
 
-Quality beyond these small tasks, the multi-file task, long sessions, image input (the mmproj file is not wired into `glimmer.sh`), video, the effect of `GLIMMER_EFFORT=low` on harder problems (it shortens thinking), and whether the abliteration changes how the model behaves as an agent with tools. Each result is one run.
+Quality beyond these small tasks, the multi-file task, long sessions, video, more than one test image, OCR or chart reading, the effect of `GLIMMER_EFFORT=low` on harder problems (it shortens thinking), and whether the abliteration changes how the model behaves as an agent with tools. Each result is one run.

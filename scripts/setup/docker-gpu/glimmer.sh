@@ -6,6 +6,8 @@
 #   GLIMMER_QUANT=IQ3_S (default) | IQ4_XS      which file to download and serve
 #   GLIMMER_NGL=99 (default)   layers on the GPU; lower it when the file does not fit (IQ4_XS: try 48)
 #   GLIMMER_CTX=8192 (default) context size; the KV cache is small (2 KV heads, sliding window): 8K to 32K cost about 340 MiB
+#   GLIMMER_VISION=off (default) | cpu | gpu   image input: also downloads and loads the vision projector (3.6 GiB).
+#             gpu needs about 3.9 GB more VRAM; cpu keeps it in RAM (slower per image). Set it on download AND start.
 #   GLIMMER_EFFORT=low|medium|high   default reasoning effort for every request (unset = the model's own default, which
 #             thinks for thousands of tokens and fills a Claude Code context quickly); a request can still override it
 #
@@ -36,6 +38,7 @@ QUANT=${GLIMMER_QUANT:-IQ3_S}
 NGL=${GLIMMER_NGL:-99}
 CTX=${GLIMMER_CTX:-8192}
 EFFORT=${GLIMMER_EFFORT:-}
+VISION=${GLIMMER_VISION:-off}
 IMAGE='ghcr.io/ggml-org/llama.cpp@sha256:d940224284b7cff401b03b7b66e322ab76afbccfb09107d1a13f8e256ddface3'
 MODEL_DIR=${GLIMMER_MODEL_DIR:-/mnt/wsl/llm-data/models/muse-glimmer-1.5-30b-uncensored}
 HF_BASE=https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF/resolve/main
@@ -46,6 +49,11 @@ case $QUANT in
   IQ3_S)  FILES=("Muse-Glimmer-1.5-30B-Uncensored-IQ3_S.gguf 12524102336 941fd0ab6ac8eb3ba01f5be1a962608163010f981213f29bc9c7e9c0c834f388") ;;
   IQ4_XS) FILES=("Muse-Glimmer-1.5-30B-Uncensored-IQ4_XS.gguf 15218454464 be1dfc821e7e89b16e372dff19dd22302385d3dde77ecf9c0e4290695734f9c7") ;;
   *) echo "GLIMMER_QUANT must be IQ3_S or IQ4_XS" >&2; exit 2 ;;
+esac
+[[ $VISION =~ ^(off|cpu|gpu)$ ]] || { echo "GLIMMER_VISION must be off, cpu or gpu" >&2; exit 2; }
+case $VISION in   # the projector: BF16 for the GPU, F16 for the CPU (as the model card says); file 2 of FILES
+  gpu) FILES+=("mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf 3852786720 96ae317bb6741636efe642451abe709c223b6d435977b0ba3134e0483ad2f057") ;;
+  cpu) FILES+=("mmproj-Muse-Glimmer-1.5-30B-Uncensored-F16.gguf 3849174048 c59b3318db3e93dda9c60a651b4fcbff81451540946b5ee46ea1dfe1a8d146c7") ;;
 esac
 [[ $PORT =~ ^[0-9]{4,5}$ ]] || { echo "GLIMMER_PORT must be a number" >&2; exit 2; }
 [[ $NGL =~ ^[0-9]{1,3}$ ]] || { echo "GLIMMER_NGL must be a number" >&2; exit 2; }
@@ -85,12 +93,14 @@ do_start() {
     return 0
   fi
   for f in "${FILES[@]}"; do read -r _ _ h <<<"$f"; [[ -f $STATE_DIR/verified-$h ]] || die "model file was not verified (run: GLIMMER_QUANT=$QUANT $0 download)"; done
-  if ((DRY_RUN)); then info "[dry-run] would start $NAME ($QUANT, ngl $NGL, ctx $CTX, effort ${EFFORT:-model default}) on 127.0.0.1:$PORT with image $IMAGE"; return 0; fi
+  if ((DRY_RUN)); then info "[dry-run] would start $NAME ($QUANT, ngl $NGL, ctx $CTX, effort ${EFFORT:-model default}, vision $VISION) on 127.0.0.1:$PORT with image $IMAGE"; return 0; fi
   d image inspect "$IMAGE" >/dev/null 2>&1 || { info "pulling the pinned image"; d pull "$IMAGE"; }
   mkdir -p "$SERVER_LOGS"
   [[ -s $KEY_FILE ]] || ( umask 077; python3 -I -c 'import secrets;print(secrets.token_hex(24))' >"$KEY_FILE" )
   local key envf="$TMPD/key.env" extra=()
-  [[ -z $EFFORT ]] || extra=(--chat-template-kwargs "{\"reasoning_effort\":\"$EFFORT\"}")
+  [[ $VISION == off ]] || extra+=(--mmproj "/models/${FILES[1]%% *}" --image-max-tokens 4096)
+  [[ $VISION != cpu ]] || extra+=(--no-mmproj-offload)
+  [[ -z $EFFORT ]] || extra+=(--chat-template-kwargs "{\"reasoning_effort\":\"$EFFORT\"}")
   # shellcheck disable=SC2034  # write_key_envfile reads it by name, so the value is never on a traced command line
   key=$(cat "$KEY_FILE")
   write_key_envfile "$envf" key
@@ -115,7 +125,7 @@ do_start() {
 do_stop() { if running; then d stop -t 30 "$NAME" >/dev/null; ok "stopped"; else info "not running"; fi; }
 
 do_status() {
-  info "model folder: $MODEL_DIR (quant $QUANT, ngl $NGL, ctx $CTX)"
+  info "model folder: $MODEL_DIR (quant $QUANT, ngl $NGL, ctx $CTX, vision $VISION)"
   if model_ok; then ok "model file present (size matches)"; else warn "model file missing or incomplete"; fi
   local n s h
   for f in "${FILES[@]}"; do
@@ -138,7 +148,7 @@ main() {
   DRY_RUN=0
   local cmd=${1:-help}; (($#)) && shift
   while (($#)); do case "$1" in --dry-run) DRY_RUN=1 ;; --yes|-y) ASSUME_YES=1 ;; -h|--help) cmd=help ;; *) echo "unknown option: $1" >&2; exit 2 ;; esac; shift; done
-  case "$cmd" in help|-h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  case "$cmd" in help|-h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
   init_logging "glimmer-$cmd"
   info "command: $cmd (dry-run=$DRY_RUN)"; snapshot
   case "$cmd" in
