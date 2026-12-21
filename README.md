@@ -13,7 +13,7 @@ Notes, scripts and measurements from setting up a local-AI workstation (RTX 5070
 | Folder | What is there |
 |---|---|
 | `docs/base/` | machine setup that other pages build on: `tailscale-wsl.md`, `passwordless-llm-controller.md` |
-| `docs/recipes/` | how to run a workload, with measured results: `claude-code-local.md`, `qwen-27b-quantisation-16gb.md`, `llm-chat.md` (Ollama chat) |
+| `docs/recipes/` | how to run a workload, with measured results: `claude-code-local.md`, `qwen-27b-quantisation-16gb.md`, `llm-chat.md` (Ollama chat), `muse-glimmer.md` (a dense 28B model on 16 GB) |
 | `docs/research/` | sourced reading notes: `strata-telemetry-and-api-key.md` (what Strata sends, how its key works) |
 | `docs/benchmarks/` | how the measurements are made and what they can and cannot tell you |
 | `docs/agents/` | how the issue tracker and domain docs are laid out, for coding agents |
@@ -31,6 +31,7 @@ Every setup script is idempotent, undoable and leaves a debug trace. Run `setup.
 | `scripts/setup/docker-gpu/sudo-local-llm.sh`, `aiw-llm-ctl.template` | the passwordless controller for that container |
 | `scripts/setup/docker-gpu/claude-local.sh` | one Claude Code session on a local server: `--backend llama\|strata\|auto`, local or through an SSH tunnel |
 | `scripts/setup/docker-gpu/qwen4.sh` | Qwen4-35B-A3B on a newer llama.cpp: `download`, `start`, `stop`, `undo`; `claude-qwen4.sh` opens a Claude Code session on it |
+| `scripts/setup/docker-gpu/glimmer.sh` | Muse Glimmer 1.5 30B Uncensored (dense 28B, GGUF) on a newer llama.cpp: `download`, `start`, `stop`, `undo`; `GLIMMER_QUANT` picks IQ3_S or IQ4_XS |
 | `scripts/setup/docker-gpu/setup.sh`, `steps.sh`, `lib.sh` | one-time machine setup and the shared helpers |
 | `scripts/setup/docker-gpu/run-eval-suite.sh` and the `eval-*`, `bench-*`, `fit-memory.sh` scripts | the measurements behind the recipes |
 | `scripts/setup/strata/strata.sh` | install the Strata terminal (the model and engine are downloaded by hand, see the recipe) |
@@ -40,7 +41,7 @@ Every setup script is idempotent, undoable and leaves a debug trace. Run `setup.
 
 ## Checks
 
-`make check` (or `bash scripts/check.sh`) runs everything offline: `bash -n` and `shellcheck` on every shell script, `test-lib.sh`, `test-aiw-llm-ctl.sh`, `test-claude-local.sh` and `test-qwen4.sh` (with `AIW_TEST_MODE=1`), and the MCP unit tests (`python3 -I -m unittest`). It needs no sudo, docker or GPU. `test-lib.sh` and `test-aiw-llm-ctl.sh` assume GNU coreutils and bash >= 4.4 (i.e. WSL Ubuntu); on macOS they are skipped with a note, since macOS ships bash 3.2 and a BSD `stat`/`realpath` — CI (ubuntu-latest) still runs them. `test-claude-local.sh` runs everywhere. If `shellcheck` is missing it is skipped with a warning locally; set `REQUIRE_SHELLCHECK=1` to make that an error. GitHub Actions runs it on every push and PR.
+`make check` (or `bash scripts/check.sh`) runs everything offline: `bash -n` and `shellcheck` on every shell script, `test-lib.sh`, `test-aiw-llm-ctl.sh`, `test-claude-local.sh`, `test-qwen4.sh` and `test-glimmer.sh` (with `AIW_TEST_MODE=1`), and the MCP unit tests (`python3 -I -m unittest`). It needs no sudo, docker or GPU. `test-lib.sh` and `test-aiw-llm-ctl.sh` assume GNU coreutils and bash >= 4.4 (i.e. WSL Ubuntu); on macOS they are skipped with a note, since macOS ships bash 3.2 and a BSD `stat`/`realpath` — CI (ubuntu-latest) still runs them. `test-claude-local.sh` runs everywhere. If `shellcheck` is missing it is skipped with a warning locally; set `REQUIRE_SHELLCHECK=1` to make that an error. GitHub Actions runs it on every push and PR.
 
 ## Reading the pages
 
