@@ -40,6 +40,7 @@ else
 fi
 run bash scripts/setup/docker-gpu/test-claude-local.sh
 run bash scripts/setup/docker-gpu/test-qwen4.sh
+run bash scripts/setup/docker-gpu/test-glimmer.sh
 
 step "python tests (scripts/mcp)"
 run python3 -I -m unittest discover -s scripts/mcp -p 'test_*.py'
