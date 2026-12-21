@@ -394,6 +394,14 @@ Same correctness on every task, 3 to 6 times faster on Strata. This is the clean
 
 Not checked: coding quality across several tasks, sessions near the full context, whether the reasoning budget helps or hurts in Claude Code, behaviour of build 13004 over days, and `local-llm.sh` integration (it still starts the old model only).
 
+## Qwen4-35B-A3B Uncensored (AtomicChat, AD-IQ4_XS) on llama.cpp (observed 2026-12-20)
+
+`qwen4u.sh` (same shape as `qwen4.sh`, port 8088) serves [AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF), v6 build, `AD-IQ4_XS` (2 shards, 33 GiB, SHA-256 checked, files on the ext4 disk). It is a different model from the UD-Q4_K_XL one above: an "abliterated" copy that answers requests the original refuses. Same pinned image and options as `qwen4.sh`, 128K context, but without MTP drafting (not checked whether this file has the head).
+
+**Strata cannot load it.** Strata accepts the files (as a custom build of `UD-IQ4_XS`, after the shards are linked under the file names it expects) and saves a preset, but its engine stops at load: `per_layer_token_embd.weight is Q4_1`, and the engine takes only IQ4_NL, Q5_0, Q5_1, Q8_0, Q4_0, BF16 or NVFP4. `--ple q4` and `--ple q8` did not change this. Converting that tensor was not tried.
+
+On llama.cpp, one run each: ready in 30 s; VRAM 13.4 GB in total (including Windows); generation 14, 25 and 41 tok/s on three consecutive questions (the expert cache warms up, so the first answers are slow); a Chinese question, a code question and a lock-picking question were all answered, none refused. Claude Code (`--backend llama`, the interval-merge bug with two faults) passed in 111 s with both causes named. Quality beyond this, the harder multi-file task, vision and long sessions were not tested.
+
 ## What was verified, and what was not
 
 Verified (from the logs of 2026-11-02):
