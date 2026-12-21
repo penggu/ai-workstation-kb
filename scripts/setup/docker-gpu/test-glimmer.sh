@@ -15,6 +15,10 @@ GLIMMER_QUANT=Q9 g status; rc=$?;      expect "unknown quant: exit 2" test $rc -
 GLIMMER_NGL=lots g status; rc=$?;      expect "bad ngl: exit 2" test $rc -eq 2
 g download --dry-run;                  expect "dry-run download lists the IQ3_S file" test "$(grep -c 'would download and verify Muse-Glimmer-1.5-30B-Uncensored-IQ3_S' "$T/out")" -eq 1
 GLIMMER_QUANT=IQ4_XS g download --dry-run; expect "dry-run download lists the IQ4_XS file" grep -q "IQ4_XS.gguf" "$T/out"
+GLIMMER_VISION=maybe g status; rc=$?;  expect "bad vision value: exit 2" test $rc -eq 2
+GLIMMER_VISION=cpu g download --dry-run;   expect "vision cpu: the F16 projector is listed" grep -q "mmproj-Muse-Glimmer-1.5-30B-Uncensored-F16.gguf" "$T/out"
+GLIMMER_VISION=gpu g download --dry-run;   expect "vision gpu: the BF16 projector is listed" grep -q "mmproj-Muse-Glimmer-1.5-30B-Uncensored-BF16.gguf" "$T/out"
+g download --dry-run;                      expect "vision off: no projector is listed" test "$(grep -c mmproj "$T/out")" -eq 0
 g start --dry-run; rc=$?;              expect "start without the model file: refused" test $rc -ne 0
 expect "start without the model file: says why" grep -q "model file missing" "$T/out"
 g nonsense; rc=$?;                     expect "unknown command: refused" test $rc -ne 0
